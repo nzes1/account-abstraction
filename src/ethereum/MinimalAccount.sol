@@ -15,6 +15,8 @@ contract MinimalAccount is IAccount, Ownable {
     IEntryPoint private immutable i_entryPoint;
 
     error MinimalAccount__NotFromEntryPoint();
+    error MinimalAccount__NotFromEntryPointOrOwner();
+    error MinimalAccount__CallExecutionFailed(bytes);
 
     // The owner of the wallet is the deployer. A simple way to validateUserOp is to check the signature was composed
     // by the owner although this means only the owner can send transactions to this wallet or contract
@@ -23,10 +25,15 @@ contract MinimalAccount is IAccount, Ownable {
         i_entryPoint = IEntryPoint(entryPoint);
     }
 
-    modifier requireFromEntryPoint(){
-        if (msg.sender != address(i_entryPoint){
-            revert MinimalAccount__NotFromEntryPoint();
-        })
+    modifier requireFromEntryPoint() {
+        if (msg.sender != address(i_entryPoint)) revert MinimalAccount__NotFromEntryPointOrOwner();
+        _;
+    }
+
+    modifier requireFromEntryPointOrOwner() {
+        if (msg.sender != address(i_entryPoint) && msg.sender != owner()) {
+            revert MinimalAccount__NotFromEntryPointOrOwner();
+        }
         _;
     }
 
@@ -40,7 +47,19 @@ contract MinimalAccount is IAccount, Ownable {
         returns (uint256 validationData)
     {
         validationData = _validateSignature(userOp, userOpHash);
+        // Send the  gas fee/fee to the entrypoint contract
+        _payPrefund(missingAccountFunds);
     }
+
+    // dest is the target contract for relaying tx or calls to, the value is any ether sent along and funcData
+    // is the ABI encoded function call and args
+    function execute(address dest, uint256 value, bytes calldata funcData) external requireFromEntryPointOrOwner {
+        (bool success, bytes memory result) = dest.call{value: value}(funcData);
+        if (!success) revert MinimalAccount__CallExecutionFailed(result);
+    }
+
+    // Contract needs to accept funds for paying gas to entrypoint.sol since we don't have a paymaster
+    receive() external payable {}
 
     function _validateSignature(
         PackedUserOperation calldata userOp,
@@ -64,7 +83,9 @@ contract MinimalAccount is IAccount, Ownable {
         return SIG_VALIDATION_SUCCESS;
     }
 
-    function payPrefund(uint256 missingAccountFunds) internal {
+    function _payPrefund(uint256 missingAccountFunds) internal {
+        // paying from the wallet or simply the account abstracted account. If a paymaster was there, that would have
+        // been specified here.
         if (missingAccountFunds != 0) {
             (bool success,) = payable(msg.sender).call{value: missingAccountFunds, gas: type(uint256).max}("");
             (success);
