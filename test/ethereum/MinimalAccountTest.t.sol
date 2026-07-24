@@ -25,6 +25,8 @@ contract MinimalAccountTest is Test {
         (helperConfig, minimalAccount) = deployer.deployMinimalAccount();
         usdc = new ERC20Mock();
         sendPackedUserOp = new SendPackedUserOp();
+        vm.label(address(usdc), "USDC");
+        vm.label(address(minimalAccount), "Minimal Account");
     }
 
     // test for USDC mint where;
@@ -93,8 +95,9 @@ contract MinimalAccountTest is Test {
 
         // Generate the actual payload that is send to the  entrypoint contract. i.e, the PackedUserOperation send to
         // the alt-mempool
-        PackedUserOperation memory packedSignedUserOp =
-            sendPackedUserOp.generateSignedPackedUserOperation(executeCallData, helperConfig.getConfig());
+        PackedUserOperation memory packedSignedUserOp = sendPackedUserOp.generateSignedPackedUserOperation(
+            executeCallData, helperConfig.getConfig(), address(minimalAccount)
+        );
 
         // Extract the hash from the signed and packed userOpHash
         bytes32 userOpHashWithoutSig =
@@ -114,7 +117,7 @@ contract MinimalAccountTest is Test {
         console.log("Signer address is: ", signer);
     }
 
-    function test__ValidationOfUserOpPasses() public {
+    function test__ValidationOfUserOpSucceeds() public {
         // Arrange
         // Prepare what is to be executed
         address dest = address(usdc);
@@ -127,14 +130,15 @@ contract MinimalAccountTest is Test {
 
         // Generate the actual payload that is send to the  entrypoint contract. i.e, the PackedUserOperation send to
         // the alt-mempool
-        PackedUserOperation memory packedSignedUserOp =
-            sendPackedUserOp.generateSignedPackedUserOperation(executeCallData, helperConfig.getConfig());
+        PackedUserOperation memory packedSignedUserOp = sendPackedUserOp.generateSignedPackedUserOperation(
+            executeCallData, helperConfig.getConfig(), address(minimalAccount)
+        );
 
         // Extract the hash from the signed and packed userOpHash
         bytes32 userOpHashWithoutSig =
             IEntryPoint(helperConfig.getConfig().entryPoint).getUserOpHash(packedSignedUserOp);
 
-        // prefund with 1 ether. Note this is only for test.
+        // prefund minimalAccount with 1 ether. Note this is only for test.
         uint256 missingFunds = 1e18;
         // Fund the AA MinimalAccount contract to be able to pay the funds
         vm.deal(address(minimalAccount), 1 ether);
@@ -148,6 +152,45 @@ contract MinimalAccountTest is Test {
         // AA, only the validation of success value which is zero is checked.
 
         assertEq(validationData, 0);
+    }
+
+    function test__AnyoneCanRelayOffchainSignedMessageToEntryPointWhichExecutesAccountCommandsOnMinimalAccount()
+        public
+    {
+        // Arrange
+        // At the start, minimalAccount has zero  usdc tokens
+        assertEq(usdc.balanceOf(address(minimalAccount)), 0);
+        // Prepare what is to be executed
+        address dest = address(usdc);
+        uint256 value = 0; // No ether to send along
+        bytes memory functionData = abi.encodeWithSelector(ERC20Mock.mint.selector, address(minimalAccount), AMOUNT);
+
+        // Encode the calldata that EntryPoint call the execute function on our Minimal Account with
+        bytes memory executeCallData =
+            abi.encodeWithSelector(MinimalAccount.execute.selector, dest, value, functionData);
+
+        // Generate the actual payload that is send to the  entrypoint contract. i.e, the PackedUserOperation send to
+        // the alt-mempool
+        PackedUserOperation memory packedSignedUserOp = sendPackedUserOp.generateSignedPackedUserOperation(
+            executeCallData, helperConfig.getConfig(), address(minimalAccount)
+        );
+
+        // prefund minimalAccount with 1 ether. Note this is only for test.
+        // Fund the AA MinimalAccount contract to be able to pay the funds
+        vm.deal(address(minimalAccount), 1 ether);
+
+        // HandleOps expects userOps in an array
+        PackedUserOperation[] memory userOps = new PackedUserOperation[](1);
+        userOps[0] = packedSignedUserOp;
+
+        // Act
+        // Any user can submit the userOp to the alt mempool via handleOps and get compensated via fees
+        vm.prank(randomUser);
+        IEntryPoint(helperConfig.getConfig().entryPoint).handleOps(userOps, payable(randomUser));
+
+        // Assert
+        // the minimalAccount usdc balance should increase.
+        assertEq(usdc.balanceOf(address(minimalAccount)), AMOUNT);
     }
 
 }

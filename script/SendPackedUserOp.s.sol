@@ -15,16 +15,18 @@ contract SendPackedUserOp is Script {
 
     function generateSignedPackedUserOperation(
         bytes memory _callData,
-        HelperConfig.NetworkConfig memory networkConfig
+        HelperConfig.NetworkConfig memory networkConfig,
+        address minimalAccount
     )
         public
         returns (PackedUserOperation memory)
     {
         // The nonce can be fetched using foundry cheatcode
-        uint256 nonce = vm.getNonce(networkConfig.account);
+        uint256 nonce = vm.getNonce(minimalAccount) - 1;
         // Generate the unsigned data - its actually the raw userOpHash when its not even hashed
-        PackedUserOperation memory unsignedUserOp =
-            _generateUnsignedUserOperation(_callData, networkConfig.account, nonce);
+        // The userOp is for the sender who is the AAA minimalAccount. Signing of the message however
+        // in this AA implementation can be done by the owner of the minimalAccount who is the deployer.
+        PackedUserOperation memory unsignedUserOp = _generateUnsignedUserOperation(_callData, minimalAccount, nonce);
 
         // Get userOpHash. i.e., hash the raw data using keccak256 so that its ready for feeding into
         // the messageHashUtils function from openzeppelin library which converts the hash from just a raw hash
@@ -35,9 +37,12 @@ contract SendPackedUserOp is Script {
         bytes32 eip191Digest = userOpHash.toEthSignedMessageHash();
 
         // sign it the eip-191 formatted hash and return the signature
-        // To sign, we need the private key of the account that anvil broadcasted with in the HelperConfig
-        // script. We can get the pk from the helper library we created. This is the private key of the
-        // `networkConfig.account` user
+        // To sign, a private key is needed. However since in the `getOrCreateAnvilEthConfig` in HelperConfig a
+        // anvil account was derived using deriveRememberKey and the anvils mnemonic, foundry already has the private
+        // key associated with that account. So we can pass the account here and foundry Vm will fetch the private key
+        // as it is already unlocked.
+        // This is a solution I implemented over a workarouond that the course version had by following the
+        // Github issue logged bby PatrickAlphaaC here: https://github.com/foundry-rs/foundry/issues/8225
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(networkConfig.account, eip191Digest);
 
         // Create the final signed packed user op

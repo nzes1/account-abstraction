@@ -22,7 +22,6 @@ contract HelperConfig is Script {
     uint256 constant ZKSYNC_SEPOLIA_CHAIN_ID = 300;
     uint256 constant LOCAL_CHAIN_ID = 31_337;
     address constant BURNER_WALLET = 0xda2E5DC778F054d7FB2eE00dD65ab5C977903E40;
-    address constant DEFAULT_FOUNDRY_SENDER = 0x1804c8AB1F12E6bbf3894d4083f33e07309d1f38;
     string constant ANVIL_MNEMONIC = "test test test test test test test test test test test junk";
 
     /// @notice Cached local network configuration for Anvil deployments
