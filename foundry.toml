@@ -6,6 +6,9 @@ ignored_error_codes = [
     9302,
 ] # Ignore the return value warning from low level calls
 ignored_warnings_from = ["lib/"] # Ignore warnings from lib path
+via-ir = true
+optimizer = true
+optimizer_runs = 200
 
 # # Configures permissions for cheatcodes that touch the filesystem
 # fs_permissions = [
@@ -13,6 +16,12 @@ ignored_warnings_from = ["lib/"] # Ignore warnings from lib path
 #     { access = "read", path = "./broadcast" },
 #     { access = "read", path = "./reports" },
 # ]
+
+# ZKSync specific settings
+[profile.default.zksync]
+# Enable system-mode EraEVM extension to be able to simulate system contract calls.
+enable_eravm_extensions = true
+optimizer_mode = "3"
 
 # Formatter
 [fmt]

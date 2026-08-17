@@ -111,10 +111,11 @@ contract MinimalAccountTest is Test {
             ECDSA.recover(MessageHashUtils.toEthSignedMessageHash(userOpHashWithoutSig), packedSignedUserOp.signature);
 
         // Assert
-        assertTrue(signer == packedSignedUserOp.sender);
-
-        // The signer is the first anvil account if no testnet deployment is done
+        // The signer is the first anvil account if no testnet deployment is done. i.e., the owner of minimalAccount as
+        // set in the SendPackedUserOp script. The packedSignedUserOp.sender is the minimalAccount address itself.
+        assertTrue(signer == minimalAccount.owner());
         console.log("Signer address is: ", signer);
+        console.log("Packed address is: ", packedSignedUserOp.sender);
     }
 
     function test__ValidationOfUserOpSucceeds() public {
